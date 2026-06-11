@@ -366,7 +366,7 @@
   // Token proxy is the Cloudflare Worker — handles exchange server-side
   const TOKEN_PROXY  = 'https://updatedkrafheinz.jamirahman.workers.dev/token';
   const SEARCH_PROXY = 'https://updatedkrafheinz.jamirahman.workers.dev/search';
-  const ASSET_PROXY  = 'https://updatedkrafheinz.jamirahman.workers.dev/asset/';
+  const ASSETS_PROXY = 'https://updatedkrafheinz.jamirahman.workers.dev/assets';
 
   const CONFIG = {
     portalUrl:   'https://kraftheinz.bynder.com',
@@ -656,13 +656,27 @@
         setResultsArea('<div class="state-msg"><p>No assets found for <strong>"' + escHtml(query) + '"</strong>.</p></div>');
         return;
       }
-      const details = [];
-      for (let i = 0; i < hits.length; i += 10) {
-        const results = await Promise.allSettled(
-          hits.slice(i, i + 10).map(function(h) { return fetchAssetDetail(token, h.assetId, h.similarityScore); })
-        );
-        results.forEach(function(r) { if (r.status === 'fulfilled') details.push(r.value); });
-      }
+      // Build a score map from similarity results
+      const scoreMap = {};
+      hits.forEach(function(h) { scoreMap[h.assetId] = h.similarityScore; });
+
+      // Fetch all assets in one bulk call
+      const bulkRes = await apiFetch(ASSETS_PROXY, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token, ids: hits.map(function(h) { return h.assetId; }) }),
+      });
+
+      if (!bulkRes.ok) throw new Error('Asset fetch failed (' + bulkRes.status + ')');
+      const assetsData = await bulkRes.json();
+
+      // assetsData may be an array or object keyed by id
+      let assetList = Array.isArray(assetsData) ? assetsData : Object.values(assetsData);
+
+      // Attach similarity scores and sort by score descending
+      const details = assetList.map(function(a) {
+        return Object.assign({}, a, { _score: scoreMap[a.id] || scoreMap[(a.id || '').toLowerCase()] || 0 });
+      }).sort(function(a, b) { return b._score - a._score; });
       renderResults(details, query);
     } catch (err) {
       setResultsArea('<div class="error-banner">' + escHtml(err.message) +
@@ -671,17 +685,6 @@
       btn.disabled = false;
       btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="white" stroke-width="1.5"/><path d="M10 10L14 14" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg> Search';
     }
-  }
-
-  async function fetchAssetDetail(token, assetId, score) {
-    const res = await apiFetch(ASSET_PROXY + assetId, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: token }),
-    });
-    if (!res.ok) throw new Error('Asset not found');
-    const data = await res.json();
-    return Object.assign({}, data, { _score: score });
   }
 
   function renderResults(assets, query) {
