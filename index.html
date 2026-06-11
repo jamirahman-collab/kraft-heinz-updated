@@ -364,7 +364,9 @@
 <script>
   // ── Config ────────────────────────────────────────────────────────
   // Token proxy is the Cloudflare Worker — handles exchange server-side
-  const TOKEN_PROXY = 'https://updatedkrafheinz.jamirahman.workers.dev/token';
+  const TOKEN_PROXY  = 'https://updatedkrafheinz.jamirahman.workers.dev/token';
+  const SEARCH_PROXY = 'https://updatedkrafheinz.jamirahman.workers.dev/search';
+  const ASSET_PROXY  = 'https://updatedkrafheinz.jamirahman.workers.dev/asset/';
 
   const CONFIG = {
     portalUrl:   'https://kraftheinz.bynder.com',
@@ -642,10 +644,10 @@
     setResultsArea('<div class="state-msg"><div class="spinner" style="width:26px;height:26px;border-color:rgba(240,237,232,0.2);border-top-color:#F0EDE8;"></div><p>Finding assets...</p></div>');
     try {
       const token = await getValidToken();
-      const searchRes = await apiFetch(CONFIG.portalUrl + '/api/1/assets/similarity-search/', {
+      const searchRes = await apiFetch(SEARCH_PROXY, {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ textQuery: query }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token, textQuery: query }),
       });
       if (!searchRes.ok) throw new Error('Search failed (' + searchRes.status + ')');
       const data = await searchRes.json();
@@ -672,8 +674,8 @@
   }
 
   async function fetchAssetDetail(token, assetId, score) {
-    const res = await apiFetch(CONFIG.portalUrl + '/api/v4/media/' + assetId + '/', {
-      headers: { 'Authorization': 'Bearer ' + token },
+    const res = await apiFetch(ASSET_PROXY + assetId, {
+      headers: { 'x-bynder-token': token },
     });
     if (!res.ok) throw new Error('Asset not found');
     const data = await res.json();
